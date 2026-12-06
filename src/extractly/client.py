@@ -1,0 +1,60 @@
+"""The model interface extraction needs, and a client for any OpenAI-compatible endpoint."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+import httpx
+
+
+class ModelError(Exception):
+    """The model call failed."""
+
+
+@dataclass(frozen=True)
+class Completion:
+    content: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class Model(Protocol):
+    async def complete(self, messages: list[dict[str, Any]]) -> Completion: ...
+
+
+class OpenAICompatible:
+    """Chat completions over HTTP: OpenAI, llm-gateway, vLLM, Ollama, or anything that speaks it."""
+
+    def __init__(
+        self,
+        model: str,
+        base_url: str = "https://api.openai.com/v1",
+        api_key: str = "",
+        timeout: float = 120.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        self.model = model
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._http = httpx.AsyncClient(
+            base_url=base_url.rstrip("/"), headers=headers, timeout=timeout, transport=transport
+        )
+
+    async def complete(self, messages: list[dict[str, Any]]) -> Completion:
+        body = {"model": self.model, "messages": messages}
+        try:
+            response = await self._http.post("/chat/completions", json=body)
+        except httpx.HTTPError as exc:
+            raise ModelError(f"request failed: {exc}") from exc
+        if response.is_error:
+            raise ModelError(f"HTTP {response.status_code}: {response.text[:500]}")
+        data = response.json()
+        usage = data.get("usage") or {}
+        return Completion(
+            content=data["choices"][0]["message"].get("content") or "",
+            input_tokens=usage.get("prompt_tokens", 0),
+            output_tokens=usage.get("completion_tokens", 0),
+        )
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
