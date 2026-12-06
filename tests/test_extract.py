@@ -56,9 +56,10 @@ async def test_invalid_replies_are_sent_back_with_the_errors() -> None:
     assert result.record is not None
     assert result.attempts == 3
     assert model.requests[1][-1]["content"].startswith("That reply was invalid: Expecting value")
-    feedback = model.requests[2][-1]["content"]
-    assert "invoice_number: Field required" in feedback
-    assert "total: Input should be a valid number" in feedback
+    assert model.requests[2][-1]["content"] == (
+        "That reply was invalid: total: Input should be a valid number, unable to parse string "
+        "as a number"
+    )
 
 
 async def test_a_reply_without_a_fields_object_is_invalid() -> None:
@@ -112,3 +113,36 @@ async def test_an_ungrounded_required_field_means_no_record() -> None:
         "issue_date": "no quote given",
         "total": "no quote given",
     }
+
+
+async def test_a_required_field_the_document_lacks_is_not_asked_for_again() -> None:
+    no_total = reply(
+        invoice_number=("NW-2026-0418", "Invoice No: NW-2026-0418"),
+        issue_date=("2026-11-02", "Date of issue: 2 November 2026"),
+        total=(None, None),
+    )
+    model = ScriptedModel(no_total)
+
+    result = await extract(
+        "Invoice No: NW-2026-0418\nDate of issue: 2 November 2026", Invoice, model
+    )
+
+    assert (result.record, result.attempts) == (None, 1)
+    assert result.ungrounded == {"total": "required, but the document does not state it"}
+    assert result.fields["invoice_number"].value == "NW-2026-0418"
+
+
+async def test_every_invalid_value_is_reported_at_once() -> None:
+    bad = reply(
+        invoice_number=("NW-2026-0418", "Invoice No: NW-2026-0418"),
+        issue_date=("someday", "Date of issue"),
+        total=("lots", "Total"),
+    )
+    model = ScriptedModel(bad, GOOD)
+
+    result = await extract(DOC, Invoice, model)
+
+    assert result.attempts == 2
+    feedback = model.requests[1][-1]["content"]
+    assert "issue_date: Input should be a valid date" in feedback
+    assert "total: Input should be a valid number" in feedback

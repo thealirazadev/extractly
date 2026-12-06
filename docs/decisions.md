@@ -31,6 +31,12 @@ reply whose quotes fail. Models fix both reliably when told exactly what is wron
 quote is not in the document"). The last attempt is returned as is, so the cost is bounded by
 `max_attempts` and a stubborn field ends up ungrounded rather than looping.
 
+Each stated value is validated on its own, with the field's type, constraints and validators, so
+every bad value is reported in one round and a field the model returns as null is never a schema
+error. A required field the model says the document does not state is not sent back: the prompt
+already allows null, and "total: Field required" reads as an order to produce one, which is how
+values get invented. It is reported as not stated and the record is withheld.
+
 ## 4. Flat records of scalar fields
 
 Every field is a string, number, boolean, date, enum, or optional of one. Nested objects and lists

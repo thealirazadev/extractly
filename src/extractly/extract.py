@@ -25,6 +25,7 @@ SYSTEM = (
 )
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+NOT_STATED = "required, but the document does not state it"
 
 
 @dataclass(frozen=True)
@@ -79,21 +80,25 @@ async def extract[T: BaseModel](
         messages.append({"role": "assistant", "content": completion.content})
         try:
             raw = _parse(completion.content, schema)
-            validated = schema.model_validate({n: v for n, (v, _) in raw.items() if v is not None})
-        except (ValueError, ValidationError) as exc:
-            error = _describe(exc)
+            values = _validate(schema, raw)
+        except ValueError as exc:
+            error = str(exc)
             messages.append({"role": "user", "content": f"That reply was invalid: {error}"})
             continue
 
         fields = {
             name: FieldResult(
-                getattr(validated, name),
+                values[name],
                 quote,
-                check(getattr(validated, name), quote, source, _categorical(schema, name)),
+                NOT_STATED
+                if values[name] is None and schema.model_fields[name].is_required()
+                else check(values[name], quote, source, _categorical(schema, name)),
             )
             for name, (_, quote) in raw.items()
         }
-        problems = {name: f.problem for name, f in fields.items() if f.problem}
+        # A required field the model reports as not stated is not retried: asking again would
+        # only push it to invent one. Without that field there is no record.
+        problems = {n: f.problem for n, f in fields.items() if f.problem not in (None, NOT_STATED)}
         if problems and attempt < max_attempts:
             listed = "; ".join(f"{name}: {problem}" for name, problem in problems.items())
             messages.append(
@@ -138,6 +143,26 @@ def _parse(content: str, schema: type[BaseModel]) -> dict[str, tuple[Any, str | 
     return parsed
 
 
+def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -> dict[str, Any]:
+    """Validate each stated value on its own, with the field's own type, constraints and
+    validators, so a field the document does not state is not a schema error."""
+    instance = schema.model_construct()
+    errors: list[str] = []
+    for name, (value, _) in raw.items():
+        if value is None:
+            continue
+        try:
+            schema.__pydantic_validator__.validate_assignment(instance, name, value)
+        except ValidationError as exc:
+            errors += [f"{name}: {e['msg']}" for e in exc.errors()]
+    if errors:
+        raise ValueError("; ".join(errors))
+    return {
+        name: getattr(instance, name) if value is not None else None
+        for name, (value, _) in raw.items()
+    }
+
+
 def _categorical(schema: type[BaseModel], name: str) -> bool:
     """Literal and enum fields name a category the document need not spell out verbatim."""
     annotation = schema.model_fields[name].annotation
@@ -146,9 +171,3 @@ def _categorical(schema: type[BaseModel], name: str) -> bool:
         if get_origin(option) is Literal or (isinstance(option, type) and issubclass(option, Enum)):
             return True
     return False
-
-
-def _describe(exc: ValueError | ValidationError) -> str:
-    if isinstance(exc, ValidationError):
-        return "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
-    return str(exc)
