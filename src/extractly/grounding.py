@@ -1,0 +1,67 @@
+"""Check that an extracted value is backed by a verbatim quote from the source text.
+
+A model asked for a value can produce a plausible one that is not in the document. Asking it for
+the quote it read the value from turns that into something a program can check: the quote must
+appear in the source, and the value must appear in the quote.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date
+from enum import Enum
+from typing import Any
+
+_PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
+_SPACE = re.compile(r"\s+")
+_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
+
+
+def normalize(text: str) -> str:
+    """Fold the differences a faithful quote may still have: case, spacing, curly quotes, dashes.
+
+    PDF text often breaks a line in the middle of a sentence, and models often straighten quote
+    marks when they copy, so neither should make a real quote fail.
+    """
+    text = unicodedata.normalize("NFKC", text).translate(_PUNCTUATION)
+    return _SPACE.sub(" ", text).strip().casefold()
+
+
+def check(value: Any, quote: str | None, source: str, categorical: bool = False) -> str | None:
+    """Return why the value is not grounded, or None if it is.
+
+    `source` must already be normalized. Strings must appear in the quote, numbers must equal a
+    number written in it, and dates need their day and month in it, as a number or a month name.
+    Booleans and categorical values (enums and literals) only need a real quote, since a document
+    can say "yes" or "$" in too many ways to match.
+    """
+    if value is None:
+        return None
+    if not quote or not quote.strip():
+        return "no quote given"
+    quoted = normalize(quote)
+    if quoted not in source:
+        return "quote is not in the document"
+    if categorical or isinstance(value, bool | Enum):
+        return None
+    if isinstance(value, date):
+        return None if _has_date(value, quoted) else "date is not in the quote"
+    if isinstance(value, int | float):
+        numbers = {float(n.replace(",", "")) for n in _NUMBER.findall(quoted)}
+        return None if float(value) in numbers else "value is not in the quote"
+    return None if normalize(str(value)) in quoted else "value is not in the quote"
+
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _has_date(value: date, quoted: str) -> bool:
+    """The day must be written as a number and the month as a number or a name.
+
+    This catches a date the model worked out ("Net 15" turned into a due date) without trying to
+    parse every way a date can be written.
+    """
+    numbers = {int(n) for n in re.findall(r"\d+", quoted)}
+    month = value.month in numbers or _MONTHS[value.month - 1] in quoted
+    return value.day in numbers and month

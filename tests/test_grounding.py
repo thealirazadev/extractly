@@ -1,0 +1,59 @@
+from datetime import date
+from enum import Enum
+
+from extractly import check, normalize
+
+SOURCE = normalize(
+    "Invoice No: NW-2026-0418\nDate of issue: 2 November 2026\n"
+    "Total  £1,547.20\nIt’s due “on receipt”."
+)
+
+
+class Color(Enum):
+    RED = "red"
+
+
+def test_normalize_folds_case_space_quotes_and_dashes() -> None:
+    assert normalize("  It’s\n\tA “Test” – OK ") == 'it\'s a "test" - ok'
+
+
+def test_strings_must_be_in_a_quote_that_is_in_the_document() -> None:
+    assert check("NW-2026-0418", "Invoice No:  NW-2026-0418", SOURCE) is None
+    assert check("NW-2026-0418", "Invoice number NW-2026-0418", SOURCE) == (
+        "quote is not in the document"
+    )
+    assert check("NW-2026-0419", "Invoice No: NW-2026-0418", SOURCE) == (
+        "value is not in the quote"
+    )
+    assert check("due on receipt", 'It\'s due "on receipt"', SOURCE) == (
+        "value is not in the quote"
+    )
+
+
+def test_numbers_match_numbers_written_in_the_quote() -> None:
+    assert check(1547.2, "Total £1,547.20", SOURCE) is None
+    assert check(1547, "Total £1,547.20", SOURCE) == "value is not in the quote"
+
+
+def test_dates_need_their_day_and_month_in_the_quote() -> None:
+    source = normalize("Issued 2 November 2026, due 20-11-2026. Net 15. Dated 2026-11-02.")
+    assert check(date(2026, 11, 2), "Issued 2 November 2026", source) is None
+    assert check(date(2026, 11, 20), "due 20-11-2026", source) is None
+    assert check(date(2026, 11, 2), "2026-11-02", source) is None
+    assert check(date(2026, 11, 17), "Net 15", source) == "date is not in the quote"
+    assert check(date(2026, 12, 2), "Issued 2 November 2026", source) == (
+        "date is not in the quote"
+    )
+
+
+def test_booleans_and_categories_only_need_a_real_quote() -> None:
+    assert check(True, "on receipt", SOURCE) is None
+    assert check(Color.RED, "Total", SOURCE) is None
+    assert check("GBP", "Total £1,547.20", SOURCE, categorical=True) is None
+    assert check(date(2026, 11, 2), "Issued 2 Nov", SOURCE) == "quote is not in the document"
+
+
+def test_empty_values_pass_and_values_without_quotes_fail() -> None:
+    assert check(None, None, SOURCE) is None
+    assert check("x", None, SOURCE) == "no quote given"
+    assert check("x", "  ", SOURCE) == "no quote given"
