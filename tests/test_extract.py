@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel
+
+from extractly import extract
+from tests.conftest import ScriptedModel, reply
+
+DOC = "Invoice No: NW-2026-0418\nDate of issue: 2 November 2026\nTotal £547.20\nPO: PO-77812"
+
+
+class Invoice(BaseModel):
+    invoice_number: str
+    issue_date: date
+    total: float
+    currency: Literal["GBP", "USD"] | None = None
+    po_number: str | None = None
+
+
+GOOD = reply(
+    invoice_number=("NW-2026-0418", "Invoice No: NW-2026-0418"),
+    issue_date=("2026-11-02", "Date of issue: 2 November 2026"),
+    total=(547.2, "Total £547.20"),
+    currency=("GBP", "£547.20"),
+    po_number=("PO-77812", "PO: PO-77812"),
+)
+
+
+async def test_a_grounded_reply_becomes_the_record() -> None:
+    model = ScriptedModel(GOOD)
+
+    result = await extract(DOC, Invoice, model)
+
+    assert result.record == Invoice(
+        invoice_number="NW-2026-0418",
+        issue_date=date(2026, 11, 2),
+        total=547.2,
+        currency="GBP",
+        po_number="PO-77812",
+    )
+    assert (result.attempts, result.input_tokens, result.output_tokens) == (1, 100, 20)
+    assert result.ungrounded == {}
+    assert "<document>\nInvoice No: NW-2026-0418" in model.requests[0][1]["content"]
+    assert '"invoice_number"' in model.requests[0][1]["content"]
+
+
+async def test_invalid_replies_are_sent_back_with_the_errors() -> None:
+    model = ScriptedModel(
+        "Sure! Here it is.", reply(total=("lots", "Total")), "```json\n" + GOOD + "\n```"
+    )
+
+    result = await extract(DOC, Invoice, model)
+
+    assert result.record is not None
+    assert result.attempts == 3
+    assert model.requests[1][-1]["content"].startswith("That reply was invalid: Expecting value")
+    feedback = model.requests[2][-1]["content"]
+    assert "invoice_number: Field required" in feedback
+    assert "total: Input should be a valid number" in feedback
+
+
+async def test_a_reply_without_a_fields_object_is_invalid() -> None:
+    model = ScriptedModel("[1, 2]", '{"invoice": {}}')
+
+    result = await extract(DOC, Invoice, model, max_attempts=2)
+
+    assert result.record is None
+    assert result.error == 'the reply must be a JSON object with a "fields" object'
+    assert result.fields == {}
+
+
+async def test_failed_quotes_get_one_more_try_with_the_reasons() -> None:
+    paraphrased = reply(
+        invoice_number=("NW-2026-0418", "Invoice number is NW-2026-0418"),
+        issue_date=("2026-11-02", "Date of issue: 2 November 2026"),
+        total=(547.2, "Total £547.20"),
+    )
+    model = ScriptedModel(paraphrased, GOOD)
+
+    result = await extract(DOC, Invoice, model)
+
+    assert result.attempts == 2
+    assert result.ungrounded == {}
+    assert "invoice_number: quote is not in the document" in model.requests[1][-1]["content"]
+
+
+async def test_ungrounded_values_stay_out_of_the_record() -> None:
+    invented = reply(
+        invoice_number=("NW-2026-0418", "Invoice No: NW-2026-0418"),
+        issue_date=("2026-11-02", "Date of issue: 2 November 2026"),
+        total=(547.2, "Total £547.20"),
+        po_number=("PO-99999", "PO: PO-77812"),
+    )
+
+    result = await extract(DOC, Invoice, ScriptedModel(invented), max_attempts=1)
+
+    assert result.record is not None and result.record.po_number is None
+    assert result.fields["po_number"].value == "PO-99999"
+    assert result.ungrounded == {"po_number": "value is not in the quote"}
+
+
+async def test_an_ungrounded_required_field_means_no_record() -> None:
+    no_quotes = reply(invoice_number="NW-2026-0418", issue_date="2026-11-02", total=547.2)
+
+    result = await extract(DOC, Invoice, ScriptedModel(no_quotes), max_attempts=1)
+
+    assert result.record is None
+    assert result.ungrounded == {
+        "invoice_number": "no quote given",
+        "issue_date": "no quote given",
+        "total": "no quote given",
+    }
