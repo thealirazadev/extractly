@@ -1,0 +1,17 @@
+NORTHWIND HOSTING LTD
+14 Canal Street, Manchester M1 3HE
+
+INVOICE
+Invoice No: NW-2026-0418
+Date of issue: 2 November 2026
+Payment due: 2 December 2026
+Your PO: PO-77812
+
+Description                         Qty     Amount
+Dedicated server (Nov)                1    £420.00
+Backup storage, 2 TB                  1     £36.00
+                                  Subtotal  £456.00
+                                   VAT 20%   £91.20
+                                     Total  £547.20
+
+Please pay by bank transfer within 30 days.

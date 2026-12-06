@@ -1,0 +1,3 @@
+{"id": "examples/invoices/northwind.txt", "fields": {"invoice_number": "NW-2026-0418", "vendor": "Northwind Hosting Ltd", "issue_date": "2026-11-02", "due_date": "2026-12-02", "total": 547.2, "currency": "GBP", "po_number": "PO-77812"}}
+{"id": "examples/invoices/lumen.txt", "fields": {"invoice_number": "LA-10293", "vendor": "Lumen Analytics Inc.", "issue_date": "2026-11-15", "due_date": null, "total": 878.0, "currency": "USD", "po_number": null}}
+{"id": "examples/invoices/kaghan.txt", "fields": {"invoice_number": "KL/26/3307", "vendor": "Kaghan Logistics (Pvt) Ltd", "issue_date": "2026-11-20", "due_date": null, "total": 388020, "currency": "PKR", "po_number": null}}

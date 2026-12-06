@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from extractly import cli
+from tests.conftest import reply
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+
+
+def _handler(request: httpx.Request) -> httpx.Response:
+    prompt = json.loads(request.content)["messages"][1]["content"]
+    if "Kaghan" in prompt:
+        return httpx.Response(503, text="overloaded")
+    if "NORTHWIND" in prompt:
+        content = reply(
+            invoice_number=("NW-2026-0418", "Invoice No: NW-2026-0418"),
+            vendor=("Northwind Hosting Ltd", "NORTHWIND HOSTING LTD"),
+            issue_date=("2026-11-02", "Date of issue: 2 November 2026"),
+            due_date=("2026-12-02", "Payment due: 2 December 2026"),
+            total=(547.2, "Total  £547.20"),
+            currency=("GBP", "£547.20"),
+            po_number=("PO-77812", "Your PO: PO-77812"),
+        )
+    else:
+        content = reply(
+            invoice_number=("LA-10293", "Invoice #LA-10293"),
+            vendor=("Lumen Analytics Inc.", "Lumen Analytics Inc."),
+            issue_date=("2026-11-15", "issued Nov 15, 2026"),
+            due_date=("2026-11-30", "Net 15"),
+            total=(878.0, "Amount due: $878.00 (USD)"),
+            currency=("USD", "(USD)"),
+        )
+    usage = {"prompt_tokens": 500, "completion_tokens": 100}
+    return httpx.Response(
+        200, json={"choices": [{"message": {"content": content}}], "usage": usage}
+    )
+
+
+def test_run_then_eval_against_the_labelled_examples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real = cli.OpenAICompatible
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatible",
+        lambda *args: real(*args, transport=httpx.MockTransport(_handler)),
+    )
+    monkeypatch.chdir(EXAMPLES.parent)
+    files = sorted(str(p.relative_to(EXAMPLES.parent)) for p in (EXAMPLES / "invoices").iterdir())
+
+    assert cli.main(["run", "examples/invoice.py:Invoice", *files, "--attempts", "1"]) == 0
+    out = capsys.readouterr()
+    rows: list[dict[str, Any]] = [json.loads(line) for line in out.out.splitlines()]
+    assert out.err.strip() == (
+        "extractly: 3 files, 1 without a record, 1 ungrounded values, 1,200 tokens"
+    )
+    by_id = {row["id"]: row for row in rows}
+    assert by_id["examples/invoices/kaghan.txt"] == {
+        "id": "examples/invoices/kaghan.txt",
+        "error": "HTTP 503: overloaded",
+    }
+    lumen = by_id["examples/invoices/lumen.txt"]
+    assert lumen["record"]["due_date"] is None
+    assert lumen["fields"]["due_date"]["problem"] == "date is not in the quote"
+
+    predictions = tmp_path / "predictions.jsonl"
+    predictions.write_text(out.out)
+    assert cli.main(["eval", str(predictions), "examples/gold.jsonl", "--min-f1", "0.9"]) == 1
+    report = capsys.readouterr()
+    assert (
+        "overall              12      0       5         0       1.00    0.71   0.83" in report.out
+    )
+    assert "F1 0.83 is below 0.90" in report.err
+    assert cli.main(["eval", str(predictions), "examples/gold.jsonl"]) == 0
+
+
+def test_schemas_load_from_files_and_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(EXAMPLES.parent)
+    assert cli.load_schema("examples/invoice.py:Invoice").__name__ == "Invoice"
+    assert cli.load_schema("tests.test_extract:Invoice").__name__ == "Invoice"
+
+
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        ("Invoice", "schema must look like file.py:Class"),
+        ("examples/invoice.py:Nope", "is not a pydantic model"),
+        ("missing.py:X", "cannot load missing.py"),
+    ],
+)
+def test_bad_schema_specs_exit_with_a_message(
+    spec: str, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(EXAMPLES.parent)
+    with pytest.raises(SystemExit, match=message):
+        cli.load_schema(spec)
