@@ -15,7 +15,12 @@ from typing import Any
 
 _PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 _SPACE = re.compile(r"\s+")
-_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
+_NUMBER = re.compile(r"-?(?:\d[\d.,']*\d|\d)")
+# The two ways a number is grouped: "1,547.20" (and Swiss "1'547.20") or "1.547,20".
+_GROUPED = (
+    (re.compile(r"\d{1,3}(?:[,']\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"), ",'", "."),
+    (re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?"), ".", ","),
+)
 
 
 def normalize(text: str) -> str:
@@ -48,9 +53,24 @@ def check(value: Any, quote: str | None, source: str, categorical: bool = False)
     if isinstance(value, date):
         return None if _has_date(value, quoted) else "date is not in the quote"
     if isinstance(value, int | float):
-        numbers = {float(n.replace(",", "")) for n in _NUMBER.findall(quoted)}
-        return None if float(value) in numbers else "value is not in the quote"
+        return None if float(value) in _numbers(quoted) else "value is not in the quote"
     return None if normalize(str(value)) in quoted else "value is not in the quote"
+
+
+def _numbers(quoted: str) -> set[float]:
+    """Every value a number in the quote can be read as, in either grouping convention.
+
+    "1.547" is 1.547 or 1547, so both count; "1,5" is only 1.5, because a comma that does not
+    group three digits can only be a decimal comma.
+    """
+    found: set[float] = set()
+    for token in _NUMBER.findall(quoted):
+        sign, digits = ("-", token[1:]) if token.startswith("-") else ("", token)
+        for pattern, grouping, decimal in _GROUPED:
+            if pattern.fullmatch(digits):
+                plain = digits.translate(str.maketrans("", "", grouping)).replace(decimal, ".")
+                found.add(float(sign + plain))
+    return found
 
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")

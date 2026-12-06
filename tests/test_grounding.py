@@ -1,6 +1,8 @@
 from datetime import date
 from enum import Enum
 
+import pytest
+
 from extractly import check, normalize
 
 SOURCE = normalize(
@@ -33,6 +35,30 @@ def test_strings_must_be_in_a_quote_that_is_in_the_document() -> None:
 def test_numbers_match_numbers_written_in_the_quote() -> None:
     assert check(1547.2, "Total £1,547.20", SOURCE) is None
     assert check(1547, "Total £1,547.20", SOURCE) == "value is not in the quote"
+
+
+@pytest.mark.parametrize(
+    ("value", "quote"),
+    [
+        (1547.2, "Gesamt 1.547,20 €"),
+        (1547.2, "Total CHF 1'547.20"),
+        (1.5, "Rabatt 1,5 %"),
+        (1547, "1.547 Stück"),
+        (1.547, "1.547 kg"),
+        (-30.0, "Credit -30,00"),
+        (1234567.5, "Total 1,234,567.50"),
+    ],
+)
+def test_numbers_are_read_in_either_grouping_convention(value: float, quote: str) -> None:
+    assert check(value, quote, normalize(quote)) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "quote"),
+    [(15, "Rabatt 1,5 %"), (1547.2, "Total 15,47.20"), (12, "Ref 1.2.3")],
+)
+def test_a_separator_is_never_just_dropped(value: float, quote: str) -> None:
+    assert check(value, quote, normalize(quote)) == "value is not in the quote"
 
 
 def test_dates_need_their_day_and_month_in_the_quote() -> None:
