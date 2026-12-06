@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel
 from extractly import OpenAICompatible, extract
 
+
 class Invoice(BaseModel):
     invoice_number: str
     issue_date: date
@@ -17,10 +18,11 @@ class Invoice(BaseModel):
     total: float
     currency: Literal["USD", "EUR", "GBP", "PKR"]
 
+
 result = await extract(text, Invoice, OpenAICompatible("gpt-5-mini"))
-result.record       # Invoice with grounded values only, or None if a required one failed
-result.ungrounded   # {"due_date": "date is not in the quote"}
-result.fields       # every value, its quote, and why it was rejected
+result.record  # Invoice with grounded values only, or None if a required one failed
+result.ungrounded  # {"due_date": "date is not in the quote"}
+result.fields  # every value, its quote, and why it was rejected
 ```
 
 ## How a value is checked
