@@ -69,7 +69,14 @@ async def _run(
         nonlocal tokens, ungrounded, failed
         async with limit:
             try:
-                result = await extract(path.read_text(), schema, model, max_attempts=attempts)
+                text = path.read_text(encoding="utf-8")
+                result = await extract(text, schema, model, max_attempts=attempts)
+            except UnicodeDecodeError:
+                failed += 1
+                return {"id": str(path), "error": "could not read the file as UTF-8 text"}
+            except OSError as exc:
+                failed += 1
+                return {"id": str(path), "error": f"could not read the file: {exc}"}
             except ModelError as exc:
                 failed += 1
                 return {"id": str(path), "error": str(exc)}
@@ -84,8 +91,9 @@ async def _run(
             "error": result.error,
         }
 
-    for line in await asyncio.gather(*(one(path) for path in files)):
-        print(json.dumps(line))
+    # A line is written as each file finishes, so an interrupted batch keeps what it paid for.
+    for done in asyncio.as_completed([one(path) for path in files]):
+        print(json.dumps(await done), flush=True)
     print(
         f"extractly: {len(files)} files, {failed} without a record, "
         f"{ungrounded} ungrounded values, {tokens:,} tokens",

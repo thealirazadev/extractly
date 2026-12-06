@@ -100,3 +100,25 @@ def test_bad_schema_specs_exit_with_a_message(
     monkeypatch.chdir(EXAMPLES.parent)
     with pytest.raises(SystemExit, match=message):
         cli.load_schema(spec)
+
+
+def test_an_unreadable_file_is_one_error_line_not_a_failed_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real = cli.OpenAICompatible
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatible",
+        lambda *args: real(*args, transport=httpx.MockTransport(_handler)),
+    )
+    scan = tmp_path / "scan.pdf"
+    scan.write_bytes(b"%PDF-1.7\n\xff\xfe\x00")
+    files = [str(EXAMPLES / "invoices" / "lumen.txt"), str(scan), str(tmp_path / "missing.txt")]
+
+    assert cli.main(["run", f"{EXAMPLES / 'invoice.py'}:Invoice", *files, "--attempts", "1"]) == 0
+    out = capsys.readouterr()
+    by_id = {row["id"]: row for row in map(json.loads, out.out.splitlines())}
+    assert by_id[files[0]]["record"]["invoice_number"] == "LA-10293"
+    assert by_id[str(scan)]["error"].startswith("could not read the file as UTF-8 text")
+    assert by_id[files[2]]["error"].startswith("could not read the file")
+    assert out.err.startswith("extractly: 3 files, 2 without a record")

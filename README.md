@@ -53,10 +53,11 @@ extractly run examples/invoice.py:Invoice examples/invoices/*.txt > predictions.
 extractly eval predictions.jsonl examples/gold.jsonl --min-f1 0.9
 ```
 
-`run` writes one JSON line per file and a summary to stderr. `eval` reports each field, counting
-ungrounded values as not predicted, and exits 1 under `--min-f1`, so a prompt or model change can
-be gated in CI. On [examples/predictions.sample.jsonl](examples/predictions.sample.jsonl), a
-scripted run in which one of the three requests failed:
+`run` writes one JSON line per file as it finishes (a file it cannot read gets an error line) and a
+summary to stderr. `eval` reports each field, counting ungrounded values as not predicted, and exits
+1 under `--min-f1`, so a prompt or model change can be gated in CI. On
+[examples/predictions.sample.jsonl](examples/predictions.sample.jsonl), a scripted run in which one
+of the three requests failed:
 
 ```
 field           correct  wrong  missed  spurious  precision  recall     f1
