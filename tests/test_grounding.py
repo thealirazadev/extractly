@@ -132,3 +132,13 @@ def test_a_number_too_large_for_a_float_is_not_an_error() -> None:
     assert check(huge, quote, normalize(quote)) is None
     assert check(huge + 1, quote, normalize(quote)) == "value is not in the quote"
     assert check(float("inf"), quote, normalize(quote)) == "value is not in the quote"
+
+
+def test_a_hyphen_after_a_digit_or_letter_is_not_a_minus_sign() -> None:
+    quote = "Pages 10-20, ref INV-2024, discount -5, balance −12.50"
+    source = normalize(quote)
+    assert check(20, quote, source) is None
+    assert check(2024, quote, source) is None
+    assert check(-5, quote, source) is None
+    assert check(Decimal("-12.50"), quote, source) is None
+    assert check(-20, quote, source) == "value is not in the quote"

@@ -14,9 +14,13 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-_PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
+_PUNCTUATION = str.maketrans(
+    {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "\u2212": "-"}
+)
 _SPACE = re.compile(r"\s+")
-_NUMBER = re.compile(r"-?(?:\d[\d.,']*\d|\d)")
+# A hyphen is a minus sign only when it does not follow a letter or digit, so "10-20" is 10 and
+# 20, and "INV-2024" holds 2024, not -20 and -2024.
+_NUMBER = re.compile(r"(?:(?<!\w)-)?(?:\d[\d.,']*\d|\d)")
 # The two ways a number is grouped: "1,547.20" (and Swiss "1'547.20") or "1.547,20".
 _GROUPED = (
     (re.compile(r"\d{1,3}(?:[,']\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"), ",'", "."),

@@ -34,7 +34,7 @@ and dashes are normalized:
 | --- | --- |
 | any | the quote appears in the document |
 | `str` | the value appears in the quote |
-| `int`, `float` | a number written in the quote equals it (`1547.2` matches "£1,547.20" and "1.547,20 €") |
+| `int`, `float`, `Decimal` | a number written in the quote equals it exactly (`1547.2` matches "£1,547.20" and "1.547,20 €"; a hyphen after a letter or digit, as in "10-20" or "INV-2024", is not a minus sign) |
 | `date` | the quote has the day as a number and the month as a number or name |
 | `bool`, `Enum`, `Literal` | the quote is real; the category need not be spelled out |
 
