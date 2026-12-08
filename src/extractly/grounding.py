@@ -55,23 +55,36 @@ def check(value: Any, quote: str | None, source: str, categorical: bool = False)
     if isinstance(value, date):
         return None if _has_date(value, quoted) else "date is not in the quote"
     if isinstance(value, int | float | Decimal):
-        return None if float(value) in _numbers(quoted) else "value is not in the quote"
+        number = _decimal(value)
+        found = number is not None and number in _numbers(quoted)
+        return None if found else "value is not in the quote"
     return None if normalize(str(value)) in quoted else "value is not in the quote"
 
 
-def _numbers(quoted: str) -> set[float]:
+def _decimal(value: int | float | Decimal) -> Decimal | None:
+    """The value as an exact decimal, or None if it is not a finite number.
+
+    Floats go through their shortest repr, so 1547.2 is 1547.2 and not its binary expansion.
+    Numbers are compared as decimals rather than floats because a float cannot hold every long
+    integer (9007199254740993 would match 9007199254740992) or any integer past about 1e308.
+    """
+    number = Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+    return number if number.is_finite() else None
+
+
+def _numbers(quoted: str) -> set[Decimal]:
     """Every value a number in the quote can be read as, in either grouping convention.
 
     "1.547" is 1.547 or 1547, so both count; "1,5" is only 1.5, because a comma that does not
     group three digits can only be a decimal comma.
     """
-    found: set[float] = set()
+    found: set[Decimal] = set()
     for token in _NUMBER.findall(quoted):
         sign, digits = ("-", token[1:]) if token.startswith("-") else ("", token)
         for pattern, grouping, decimal in _GROUPED:
             if pattern.fullmatch(digits):
                 plain = digits.translate(str.maketrans("", "", grouping)).replace(decimal, ".")
-                found.add(float(sign + plain))
+                found.add(Decimal(sign + plain))
     return found
 
 

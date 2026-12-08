@@ -116,3 +116,19 @@ def test_empty_values_pass_and_values_without_quotes_fail() -> None:
     assert check(None, None, SOURCE) is None
     assert check("x", None, SOURCE) == "no quote given"
     assert check("x", "  ", SOURCE) == "no quote given"
+
+
+def test_long_integers_are_compared_exactly() -> None:
+    # Both numbers round to the same float (2**53), so a float comparison passed the wrong one.
+    quote = "Account 9007199254740992"
+    source = normalize(quote)
+    assert check(9007199254740992, quote, source) is None
+    assert check(9007199254740993, quote, source) == "value is not in the quote"
+
+
+def test_a_number_too_large_for_a_float_is_not_an_error() -> None:
+    huge = 10**400
+    quote = f"Serial {huge}"
+    assert check(huge, quote, normalize(quote)) is None
+    assert check(huge + 1, quote, normalize(quote)) == "value is not in the quote"
+    assert check(float("inf"), quote, normalize(quote)) == "value is not in the quote"
