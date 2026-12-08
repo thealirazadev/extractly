@@ -43,3 +43,29 @@ async def test_failures_become_model_errors() -> None:
         await OpenAICompatible("m", transport=httpx.MockTransport(refused)).complete([])
     with pytest.raises(ModelError, match="HTTP 429: slow down"):
         await OpenAICompatible("m", transport=httpx.MockTransport(limited)).complete([])
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, text="<html>gateway login</html>"),
+        httpx.Response(200, json={"error": {"message": "quota exceeded"}}),
+        httpx.Response(200, json={"choices": []}),
+        httpx.Response(200, json={"choices": [{"message": {"content": [{"type": "text"}]}}]}),
+    ],
+)
+async def test_a_reply_without_a_completion_is_a_model_error(reply: httpx.Response) -> None:
+    model = OpenAICompatible("m", transport=httpx.MockTransport(lambda request: reply))
+    with pytest.raises(ModelError, match="no completion in the reply"):
+        await model.complete([])
+    await model.aclose()
+
+
+async def test_null_usage_counts_are_zero() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": None}}
+        return httpx.Response(200, json=body)
+
+    model = OpenAICompatible("m", transport=httpx.MockTransport(handler))
+    assert await model.complete([]) == Completion("{}", 0, 0)
+    await model.aclose()

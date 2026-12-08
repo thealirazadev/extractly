@@ -48,12 +48,20 @@ class OpenAICompatible:
             raise ModelError(f"request failed: {exc}") from exc
         if response.is_error:
             raise ModelError(f"HTTP {response.status_code}: {response.text[:500]}")
-        data = response.json()
+        # A proxy's login page or a gateway's error object can come back with a 200. Anything that
+        # is not a completion fails this file with a ModelError instead of the whole batch.
+        try:
+            data = response.json()
+            content = data["choices"][0]["message"].get("content") or ""
+        except (ValueError, LookupError, TypeError, AttributeError):
+            content = None
+        if not isinstance(content, str):
+            raise ModelError(f"no completion in the reply: {response.text[:500]}")
         usage = data.get("usage") or {}
         return Completion(
-            content=data["choices"][0]["message"].get("content") or "",
-            input_tokens=usage.get("prompt_tokens", 0),
-            output_tokens=usage.get("completion_tokens", 0),
+            content=content,
+            input_tokens=usage.get("prompt_tokens") or 0,
+            output_tokens=usage.get("completion_tokens") or 0,
         )
 
     async def aclose(self) -> None:
