@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
 from enum import Enum
 from typing import Any
 
@@ -36,8 +37,9 @@ def normalize(text: str) -> str:
 def check(value: Any, quote: str | None, source: str, categorical: bool = False) -> str | None:
     """Return why the value is not grounded, or None if it is.
 
-    `source` must already be normalized. Strings must appear in the quote, numbers must equal a
-    number written in it, and dates need their day and month in it, as a number or a month name.
+    `source` must already be normalized. Strings must appear in the quote, numbers (int, float or
+    Decimal) must equal a number written in it, and dates need their day and month in it, as a
+    number or a month name.
     Booleans and categorical values (enums and literals) only need a real quote, since a document
     can say "yes" or "$" in too many ways to match.
     """
@@ -52,7 +54,7 @@ def check(value: Any, quote: str | None, source: str, categorical: bool = False)
         return None
     if isinstance(value, date):
         return None if _has_date(value, quoted) else "date is not in the quote"
-    if isinstance(value, int | float):
+    if isinstance(value, int | float | Decimal):
         return None if float(value) in _numbers(quoted) else "value is not in the quote"
     return None if normalize(str(value)) in quoted else "value is not in the quote"
 
@@ -73,7 +75,25 @@ def _numbers(quoted: str) -> set[float]:
     return found
 
 
-_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH_NAMES = (
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+)
+# A month counts when its full name or its three-letter abbreviation (or "sept") is a whole word,
+# so "mar" in "summary" or "dec" in "decision" is not read as a month.
+_MONTH_WORDS = {name: n for n, full in enumerate(_MONTH_NAMES, 1) for name in (full, full[:3])}
+_MONTH_WORDS["sept"] = 9
+_MONTH = re.compile(r"\b(" + "|".join(sorted(_MONTH_WORDS, key=len, reverse=True)) + r")\b")
 
 
 def _has_date(value: date, quoted: str) -> bool:
@@ -83,5 +103,6 @@ def _has_date(value: date, quoted: str) -> bool:
     parse every way a date can be written.
     """
     numbers = {int(n) for n in re.findall(r"\d+", quoted)}
-    month = value.month in numbers or _MONTHS[value.month - 1] in quoted
+    months = {_MONTH_WORDS[word] for word in _MONTH.findall(quoted)}
+    month = value.month in numbers or value.month in months
     return value.day in numbers and month

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from enum import Enum
 
 import pytest
@@ -70,6 +71,38 @@ def test_dates_need_their_day_and_month_in_the_quote() -> None:
     assert check(date(2026, 12, 2), "Issued 2 November 2026", source) == (
         "date is not in the quote"
     )
+
+
+def test_decimals_are_checked_as_numbers() -> None:
+    assert check(Decimal("1547.20"), "Total £1,547.20", SOURCE) is None
+    assert check(Decimal("1547.2"), "Gesamt 1.547,20 €", normalize("Gesamt 1.547,20 €")) is None
+    assert check(Decimal("1547"), "Total £1,547.20", SOURCE) == "value is not in the quote"
+
+
+@pytest.mark.parametrize(
+    ("value", "quote"),
+    [
+        (date(2026, 12, 4), "Decision on 4/3"),
+        (date(2026, 3, 4), "Summary of 4 items"),
+        (date(2026, 6, 12), "Junior staff start on the 12th"),
+        (date(2026, 8, 9), "Augmented on 9 April"),
+    ],
+)
+def test_a_month_name_must_be_a_whole_word(value: date, quote: str) -> None:
+    assert check(value, quote, normalize(quote)) == "date is not in the quote"
+
+
+@pytest.mark.parametrize(
+    ("value", "quote"),
+    [
+        (date(2026, 9, 4), "Sept. 4, 2026"),
+        (date(2026, 9, 4), "4 Sep 2026"),
+        (date(2026, 1, 31), "due January 31st"),
+        (date(2026, 5, 1), "1 May 2026"),
+    ],
+)
+def test_month_names_and_abbreviations_still_count(value: date, quote: str) -> None:
+    assert check(value, quote, normalize(quote)) is None
 
 
 def test_booleans_and_categories_only_need_a_real_quote() -> None:

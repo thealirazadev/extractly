@@ -15,14 +15,15 @@ model that quotes the wrong line passes. That is what the labelled evaluation is
 
 ## 2. Type-aware value checks
 
-Strings must appear inside the quote. Numbers must equal a number written in it, so `1547.2`
-matches "£1,547.20" but `1547` does not. A number is read in both grouping conventions, so
-"1.547,20 €" and "CHF 1'547.20" match too; a separator only counts as grouping when it splits off
-three digits, so "1,5" is 1.5 and never 15. Dates need their day as a number and their month as a
-number or a name, which accepts "2 November 2026", "20-11-2026", and "Nov 15" without a date
-parser, and still rejects a date computed from "Net 15". Booleans and categorical fields (enums
-and `Literal`) only need a real quote, because "GBP" is rightly read from "£" and "yes" can be
-said many ways.
+Strings must appear inside the quote. Numbers (`int`, `float`, or `Decimal`) must equal a number
+written in it, so `1547.2` matches "£1,547.20" but `1547` does not. A number is read in both
+grouping conventions, so "1.547,20 €" and "CHF 1'547.20" match too; a separator only counts as
+grouping when it splits off three digits, so "1,5" is 1.5 and never 15. Dates need their day as a
+number and their month as a number or a name, which accepts "2 November 2026", "20-11-2026", and
+"Nov 15" without a date parser, and still rejects a date computed from "Net 15". A month name counts
+only as a whole word (the full name, its three-letter abbreviation, or "Sept"), so "mar" in
+"summary" is not March. Booleans and categorical fields (enums and `Literal`) only need a real
+quote, because "GBP" is rightly read from "£" and "yes" can be said many ways.
 
 ## 3. Problems go back to the model, once per attempt
 
