@@ -122,3 +122,15 @@ def test_an_unreadable_file_is_one_error_line_not_a_failed_batch(
     assert by_id[str(scan)]["error"].startswith("could not read the file as UTF-8 text")
     assert by_id[files[2]]["error"].startswith("could not read the file")
     assert out.err.startswith("extractly: 3 files, 2 without a record")
+
+
+@pytest.mark.parametrize("option", ["--concurrency", "--attempts"])
+@pytest.mark.parametrize("value", ["0", "-1", "two"])
+def test_concurrency_and_attempts_must_be_positive(
+    option: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # --concurrency 0 used to wait forever on a semaphore no file could acquire.
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["run", "examples/invoice.py:Invoice", "a.txt", option, value])
+    assert exit_info.value.code == 2
+    assert "must be a whole number of at least 1" in capsys.readouterr().err

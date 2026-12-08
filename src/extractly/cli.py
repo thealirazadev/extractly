@@ -33,8 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("files", nargs="+", type=Path)
     run.add_argument("--model", default=os.environ.get("EXTRACTLY_MODEL", "gpt-5-mini"))
     run.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", ""))
-    run.add_argument("--attempts", type=int, default=3)
-    run.add_argument("--concurrency", type=int, default=4)
+    run.add_argument("--attempts", type=_positive, default=3)
+    run.add_argument("--concurrency", type=_positive, default=4)
     ev = commands.add_parser("eval", help="score predictions against labelled records")
     ev.add_argument("predictions", type=Path)
     ev.add_argument("gold", type=Path)
@@ -100,6 +100,17 @@ async def _run(
         file=sys.stderr,
     )
     return 0
+
+
+def _positive(raw: str) -> int:
+    # --concurrency 0 would leave every file waiting on a semaphore none can acquire.
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number of at least 1, got {raw!r}")
+    return value
 
 
 def load_schema(spec: str) -> type[BaseModel]:
