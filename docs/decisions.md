@@ -56,7 +56,8 @@ forms. A document too long for the model's context fails loudly instead of being
 value counts against precision (a wrong value was reported) and recall (the right one was missed),
 the usual convention for slot filling. Ungrounded values count as not predicted, so the score
 measures what downstream code would actually receive. `--min-f1` turns it into a CI gate for prompt
-and model changes.
+and model changes. A `Decimal` value is written to the predictions file as a string, so a number
+and a plain decimal string are compared as numbers.
 
 ## 7. OpenAI-compatible endpoints, no JSON mode flag
 

@@ -6,6 +6,7 @@ import math
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from extractly.grounding import normalize
@@ -75,9 +76,23 @@ def total(scores: Iterable[FieldScore]) -> FieldScore:
 def same(want: Any, got: Any) -> bool:
     if isinstance(want, bool) or isinstance(got, bool):
         return want is got
-    if isinstance(want, int | float) and isinstance(got, int | float):
-        return math.isclose(want, got, rel_tol=1e-9, abs_tol=1e-9)
+    # A Decimal field is written to JSON as a string ("1547.20"), so a number on one side is
+    # compared with a plain decimal string on the other as numbers.
+    if isinstance(want, int | float) or isinstance(got, int | float):
+        a, b = _number(want), _number(got)
+        if a is not None and b is not None:
+            return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
     return normalize(str(want)) == normalize(str(got))
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, int | float):
+        return float(value)
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    return float(number) if number.is_finite() else None
 
 
 def _ratio(numerator: float, denominator: float) -> float:

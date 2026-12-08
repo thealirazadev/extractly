@@ -35,3 +35,9 @@ def test_values_compare_by_type() -> None:
     assert same(0.1 + 0.2, 0.3)
     assert same("Lumen Analytics  Inc.", "lumen analytics inc.")
     assert same("2026-11-02", "2026-11-02") and not same(388020, "388,020")
+
+
+def test_a_decimal_written_as_a_string_compares_as_a_number() -> None:
+    # Decimal fields reach the predictions file as strings, the way pydantic writes them to JSON.
+    assert same(1547.2, "1547.20") and same("1547.20", 1547.2) and same(30, "30.00")
+    assert not same(1547, "1547.20") and not same(True, "1")
