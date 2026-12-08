@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -77,22 +76,26 @@ def same(want: Any, got: Any) -> bool:
     if isinstance(want, bool) or isinstance(got, bool):
         return want is got
     # A Decimal field is written to JSON as a string ("1547.20"), so a number on one side is
-    # compared with a plain decimal string on the other as numbers.
+    # compared with a plain decimal string on the other as numbers. They are compared as decimals:
+    # with a relative tolerance on floats, two long ids a digit apart (1234567890123 and
+    # 1234567890124), or two large amounts a cent apart, counted as the same.
     if isinstance(want, int | float) or isinstance(got, int | float):
         a, b = _number(want), _number(got)
         if a is not None and b is not None:
-            return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+            return a == b
     return normalize(str(want)) == normalize(str(got))
 
 
-def _number(value: Any) -> float | None:
-    if isinstance(value, int | float):
-        return float(value)
+def _number(value: Any) -> Decimal | None:
+    if isinstance(value, int):
+        return Decimal(value)
     try:
-        number = Decimal(str(value).strip())
+        # A float holds about 15 significant digits; rounding to those drops binary noise, so
+        # 0.1 + 0.2 reads as 0.3, while ints and decimal strings are compared digit for digit.
+        number = Decimal(format(value, ".15g") if isinstance(value, float) else str(value).strip())
     except InvalidOperation:
         return None
-    return float(number) if number.is_finite() else None
+    return number if number.is_finite() else None
 
 
 def _ratio(numerator: float, denominator: float) -> float:

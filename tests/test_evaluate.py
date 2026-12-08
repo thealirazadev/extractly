@@ -41,3 +41,13 @@ def test_a_decimal_written_as_a_string_compares_as_a_number() -> None:
     # Decimal fields reach the predictions file as strings, the way pydantic writes them to JSON.
     assert same(1547.2, "1547.20") and same("1547.20", 1547.2) and same(30, "30.00")
     assert not same(1547, "1547.20") and not same(True, "1")
+
+
+def test_long_numbers_must_match_exactly() -> None:
+    assert same(1234567890123, 1234567890123)
+    assert not same(1234567890123, 1234567890124)
+    assert not same(9007199254740993, 9007199254740992)
+    assert same(10**400, str(10**400))
+    assert same(1547.2, "1547.20")
+    assert same(0.1, "0.1")
+    assert not same(12345678.91, 12345678.92)
