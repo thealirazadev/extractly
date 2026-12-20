@@ -57,12 +57,25 @@ class OpenAICompatible:
             content = None
         if not isinstance(content, str):
             raise ModelError(f"no completion in the reply: {response.text[:500]}")
-        usage = data.get("usage") or {}
+        usage = data.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
         return Completion(
             content=content,
-            input_tokens=usage.get("prompt_tokens") or 0,
-            output_tokens=usage.get("completion_tokens") or 0,
+            input_tokens=_count(usage.get("prompt_tokens")),
+            output_tokens=_count(usage.get("completion_tokens")),
         )
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+
+def _count(value: Any) -> int:
+    """A token count, or 0 when the server sends none or something that is not a whole number.
+
+    Counts are summed per file and per batch, so a string there would fail the whole batch.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return 0

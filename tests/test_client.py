@@ -69,3 +69,24 @@ async def test_null_usage_counts_are_zero() -> None:
     model = OpenAICompatible("m", transport=httpx.MockTransport(handler))
     assert await model.complete([]) == Completion("{}", 0, 0)
     await model.aclose()
+
+
+@pytest.mark.parametrize(
+    ("usage", "tokens"),
+    [
+        ("n/a", (0, 0)),
+        ({"prompt_tokens": "7", "completion_tokens": 2.0}, (0, 2)),
+        ({"prompt_tokens": True, "completion_tokens": 2.5}, (0, 0)),
+    ],
+)
+async def test_usage_counts_that_are_not_whole_numbers_are_zero(
+    usage: object, tokens: tuple[int, int]
+) -> None:
+    # A string count summed into the batch total used to fail every file in the batch.
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = {"choices": [{"message": {"content": "{}"}}], "usage": usage}
+        return httpx.Response(200, json=body)
+
+    model = OpenAICompatible("m", transport=httpx.MockTransport(handler))
+    assert await model.complete([]) == Completion("{}", *tokens)
+    await model.aclose()
