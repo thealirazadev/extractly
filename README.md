@@ -35,7 +35,7 @@ and dashes are normalized:
 | any | the quote appears in the document |
 | `str` | the value appears in the quote |
 | `int`, `float`, `Decimal` | a number written in the quote equals it exactly (`1547.2` matches "£1,547.20" and "1.547,20 €"; a hyphen after a letter or digit, as in "10-20" or "INV-2024", is not a minus sign) |
-| `date` | the quote has the day as a number and the month as a number or name |
+| `date` | the quote has the day as a number and the month as a number or name, and any year it writes is the value's year |
 | `bool`, `Enum`, `Literal` | the quote is real; the category need not be spelled out |
 
 A reply that is not valid JSON, fails pydantic validation, or has quotes that fail is sent back to

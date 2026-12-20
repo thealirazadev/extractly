@@ -20,10 +20,12 @@ written in it, so `1547.2` matches "£1,547.20" but `1547` does not. A number is
 grouping conventions, so "1.547,20 €" and "CHF 1'547.20" match too; a separator only counts as
 grouping when it splits off three digits, so "1,5" is 1.5 and never 15. Dates need their day as a
 number and their month as a number or a name, which accepts "2 November 2026", "20-11-2026", and
-"Nov 15" without a date parser, and still rejects a date computed from "Net 15". A month name counts
-only as a whole word (the full name, its three-letter abbreviation, or "Sept"), so "mar" in
-"summary" is not March. Booleans and categorical fields (enums and `Literal`) only need a real
-quote, because "GBP" is rightly read from "£" and "yes" can be said many ways.
+"Nov 15" without a date parser, and still rejects a date computed from "Net 15". A four-digit year
+in the quote must be the value's year, so a date moved to another year fails, while "Nov 15" has
+no year to check. A month name counts only as a whole word (the full name, its three-letter
+abbreviation, or "Sept"), so "mar" in "summary" is not March. Booleans and categorical fields
+(enums and `Literal`) only need a real quote, because "GBP" is rightly read from "£" and "yes"
+can be said many ways.
 
 ## 3. Problems go back to the model, once per attempt
 
