@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -146,3 +146,22 @@ async def test_every_invalid_value_is_reported_at_once() -> None:
     feedback = model.requests[1][-1]["content"]
     assert "issue_date: Input should be a valid date" in feedback
     assert "total: Input should be a valid number" in feedback
+
+
+class Receipt(BaseModel):
+    number: str
+    note: str | None
+    memo: Any
+    paid: bool = False
+
+
+async def test_a_field_the_document_lacks_is_null_where_allowed_and_its_default_otherwise() -> None:
+    # `note` and `memo` are required but accept null; `paid` does not accept null but has a default.
+    unstated = reply(
+        number=("R-17", "Receipt R-17"), note=(None, None), memo=(None, None), paid=(None, None)
+    )
+
+    result = await extract("Receipt R-17", Receipt, ScriptedModel(unstated))
+
+    assert result.record == Receipt(number="R-17", note=None, memo=None, paid=False)
+    assert result.ungrounded == {}

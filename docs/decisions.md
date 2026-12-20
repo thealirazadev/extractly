@@ -38,7 +38,8 @@ Each stated value is validated on its own, with the field's type, constraints an
 every bad value is reported in one round and a field the model returns as null is never a schema
 error. A required field the model says the document does not state is not sent back: the prompt
 already allows null, and "total: Field required" reads as an order to produce one, which is how
-values get invented. It is reported as not stated and the record is withheld.
+values get invented. It is reported as not stated and the record is withheld. A field that accepts
+null (`note: str | None`) is null in the record instead, and one with a default gets its default.
 
 ## 4. Flat records of scalar fields
 
