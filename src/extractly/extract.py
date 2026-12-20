@@ -91,7 +91,9 @@ async def extract[T: BaseModel](
                 values[name],
                 quote,
                 NOT_STATED
-                if values[name] is None and schema.model_fields[name].is_required()
+                if values[name] is None
+                and schema.model_fields[name].is_required()
+                and not _nullable(schema, name)
                 else check(values[name], quote, source, _categorical(schema, name)),
             )
             for name, (_, quote) in raw.items()
@@ -111,7 +113,13 @@ async def extract[T: BaseModel](
             )
             continue
         try:
-            grounded = {n: f.value for n, f in fields.items() if not f.problem}
+            # A field the document does not state is null where the schema allows it, and its
+            # default otherwise, so an unstated `paid: bool = False` does not cost the record.
+            grounded = {
+                n: f.value
+                for n, f in fields.items()
+                if not f.problem and (f.value is not None or _nullable(schema, n))
+            }
             record: T | None = schema.model_validate(grounded)
         except ValidationError:
             record = None
@@ -161,6 +169,16 @@ def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -
         name: getattr(instance, name) if value is not None else None
         for name, (value, _) in raw.items()
     }
+
+
+def _nullable(schema: type[BaseModel], name: str) -> bool:
+    """Whether the field accepts None, as `x: int | None` does with or without a default."""
+    annotation = schema.model_fields[name].annotation
+    if annotation in (None, type(None), Any):
+        return True
+    if get_origin(annotation) in (Union, types.UnionType, Literal):
+        return any(option in (None, type(None)) for option in get_args(annotation))
+    return False
 
 
 def _categorical(schema: type[BaseModel], name: str) -> bool:

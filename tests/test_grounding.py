@@ -79,6 +79,17 @@ def test_decimals_are_checked_as_numbers() -> None:
     assert check(Decimal("1547"), "Total £1,547.20", SOURCE) == "value is not in the quote"
 
 
+def test_a_year_the_quote_writes_must_be_the_dates_year() -> None:
+    source = normalize("Issued 2 November 2026 under order 4471. Due Nov 15. Paid 02/12/26.")
+    assert check(date(2025, 11, 2), "Issued 2 November 2026", source) == (
+        "date is not in the quote"
+    )
+    assert check(date(2026, 11, 2), "Issued 2 November 2026 under order 4471", source) is None
+    # With no year written, the day and month are all there is to check.
+    assert check(date(2027, 11, 15), "Due Nov 15", source) is None
+    assert check(date(2026, 12, 2), "Paid 02/12/26", source) is None
+
+
 @pytest.mark.parametrize(
     ("value", "quote"),
     [

@@ -20,10 +20,12 @@ written in it, so `1547.2` matches "£1,547.20" but `1547` does not. A number is
 grouping conventions, so "1.547,20 €" and "CHF 1'547.20" match too; a separator only counts as
 grouping when it splits off three digits, so "1,5" is 1.5 and never 15. Dates need their day as a
 number and their month as a number or a name, which accepts "2 November 2026", "20-11-2026", and
-"Nov 15" without a date parser, and still rejects a date computed from "Net 15". A month name counts
-only as a whole word (the full name, its three-letter abbreviation, or "Sept"), so "mar" in
-"summary" is not March. Booleans and categorical fields (enums and `Literal`) only need a real
-quote, because "GBP" is rightly read from "£" and "yes" can be said many ways.
+"Nov 15" without a date parser, and still rejects a date computed from "Net 15". A four-digit year
+in the quote must be the value's year, so a date moved to another year fails, while "Nov 15" has
+no year to check. A month name counts only as a whole word (the full name, its three-letter
+abbreviation, or "Sept"), so "mar" in "summary" is not March. Booleans and categorical fields
+(enums and `Literal`) only need a real quote, because "GBP" is rightly read from "£" and "yes"
+can be said many ways.
 
 ## 3. Problems go back to the model, once per attempt
 
@@ -36,7 +38,8 @@ Each stated value is validated on its own, with the field's type, constraints an
 every bad value is reported in one round and a field the model returns as null is never a schema
 error. A required field the model says the document does not state is not sent back: the prompt
 already allows null, and "total: Field required" reads as an order to produce one, which is how
-values get invented. It is reported as not stated and the record is withheld.
+values get invented. It is reported as not stated and the record is withheld. A field that accepts
+null (`note: str | None`) is null in the record instead, and one with a default gets its default.
 
 ## 4. Flat records of scalar fields
 

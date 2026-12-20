@@ -43,7 +43,7 @@ def check(value: Any, quote: str | None, source: str, categorical: bool = False)
 
     `source` must already be normalized. Strings must appear in the quote, numbers (int, float or
     Decimal) must equal a number written in it, and dates need their day and month in it, as a
-    number or a month name.
+    number or a month name, and their year if the quote writes one.
     Booleans and categorical values (enums and literals) only need a real quote, since a document
     can say "yes" or "$" in too many ways to match.
     """
@@ -114,12 +114,18 @@ _MONTH = re.compile(r"\b(" + "|".join(sorted(_MONTH_WORDS, key=len, reverse=True
 
 
 def _has_date(value: date, quoted: str) -> bool:
-    """The day must be written as a number and the month as a number or a name.
+    """The day must be written as a number and the month as a number or a name, and a year the
+    quote writes must be the value's year.
 
-    This catches a date the model worked out ("Net 15" turned into a due date) without trying to
-    parse every way a date can be written.
+    This catches a date the model worked out ("Net 15" turned into a due date) or moved to another
+    year without trying to parse every way a date can be written. A quote with no year ("Nov 15")
+    passes on its day and month.
     """
-    numbers = {int(n) for n in re.findall(r"\d+", quoted)}
+    digits = re.findall(r"\d+", quoted)
+    numbers = {int(n) for n in digits}
+    years = {int(n) for n in digits if len(n) == 4 and 1900 <= int(n) <= 2099}
+    if years and value.year not in years:
+        return False
     months = {_MONTH_WORDS[word] for word in _MONTH.findall(quoted)}
     month = value.month in numbers or value.month in months
     return value.day in numbers and month
