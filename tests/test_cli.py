@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -187,3 +188,39 @@ def test_eval_accepts_predictions_without_a_problem_key(
 
     assert cli.main(["eval", str(predictions), str(gold), "--min-f1", "1"]) == 0
     assert "overall" in capsys.readouterr().out
+
+
+def test_a_schema_file_with_postponed_annotations_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    schema_file = tmp_path / "json.py"  # a name that must not replace the real module
+    schema_file.write_text(
+        "from __future__ import annotations\n"
+        "from datetime import date\n"
+        "from enum import Enum\n"
+        "from pydantic import BaseModel\n\n\n"
+        "class Currency(Enum):\n"
+        "    USD = 'USD'\n\n\n"
+        "class Invoice(BaseModel):\n"
+        "    number: str\n"
+        "    issued: date\n"
+        "    currency: Currency | None = None\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delitem(sys.modules, "_extractly_schema_json", raising=False)
+
+    schema = cli.load_schema(f"{schema_file}:Invoice")
+
+    record = schema.model_validate({"number": "7", "issued": "2026-11-02", "currency": "USD"})
+    assert record.model_dump(mode="json")["currency"] == "USD"
+    assert sys.modules["json"] is json
+    monkeypatch.delitem(sys.modules, "_extractly_schema_json")
+
+
+def test_a_schema_file_that_fails_to_import_leaves_no_module_behind(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.py"
+    broken.write_text("raise RuntimeError('typo in the schema file')\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="typo"):
+        cli.load_schema(f"{broken}:Invoice")
+    assert "_extractly_schema_broken" not in sys.modules

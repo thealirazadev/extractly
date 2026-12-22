@@ -118,11 +118,20 @@ def load_schema(spec: str) -> type[BaseModel]:
     if not target or not name:
         raise SystemExit(f"extractly: schema must look like file.py:Class, got {spec!r}")
     if target.endswith(".py"):
-        loader = importlib.util.spec_from_file_location(Path(target).stem, target)
+        # Registered under a name of its own before it runs: pydantic resolves postponed
+        # annotations (`from __future__ import annotations`) through sys.modules, and a file named
+        # json.py or schemas.py must not replace a real module of that name.
+        name_in_sys = f"_extractly_schema_{Path(target).stem}"
+        loader = importlib.util.spec_from_file_location(name_in_sys, target)
         if not Path(target).is_file() or loader is None or loader.loader is None:
             raise SystemExit(f"extractly: cannot load {target}")
         module = importlib.util.module_from_spec(loader)
-        loader.loader.exec_module(module)
+        sys.modules[name_in_sys] = module
+        try:
+            loader.loader.exec_module(module)
+        except BaseException:
+            del sys.modules[name_in_sys]
+            raise
     else:
         module = importlib.import_module(target)
     schema = getattr(module, name, None)
