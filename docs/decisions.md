@@ -40,6 +40,9 @@ error. A required field the model says the document does not state is not sent b
 already allows null, and "total: Field required" reads as an order to produce one, which is how
 values get invented. It is reported as not stated and the record is withheld. A field that accepts
 null (`note: str | None`) is null in the record instead, and one with a default gets its default.
+Model validators (`@model_validator`) check how fields relate, so they are not held against a
+single value while the record is half filled: they run once, on the grounded record, and a record
+they reject is withheld.
 
 ## 4. Flat records of scalar fields
 

@@ -151,24 +151,37 @@ def _parse(content: str, schema: type[BaseModel]) -> dict[str, tuple[Any, str | 
     return parsed
 
 
+_UNSET = object()
+
+
 def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -> dict[str, Any]:
     """Validate each stated value on its own, with the field's own type, constraints and
-    validators, so a field the document does not state is not a schema error."""
+    validators, so a field the document does not state is not a schema error.
+
+    Assigning a field also runs the schema's model validators, here on a record that is still
+    mostly empty, where they can fail or raise. A value the field accepted is kept: the model
+    validators judge the whole record when it is built.
+    """
     instance = schema.model_construct()
+    values: dict[str, Any] = dict.fromkeys(raw)
     errors: list[str] = []
     for name, (value, _) in raw.items():
         if value is None:
             continue
+        instance.__dict__[name] = _UNSET
         try:
             schema.__pydantic_validator__.validate_assignment(instance, name, value)
-        except ValidationError as exc:
-            errors += [f"{name}: {e['msg']}" for e in exc.errors()]
+        except Exception as exc:
+            if instance.__dict__[name] is _UNSET:
+                del instance.__dict__[name]
+                if not isinstance(exc, ValidationError):
+                    raise
+                errors += [f"{name}: {e['msg']}" for e in exc.errors()]
+                continue
+        values[name] = instance.__dict__[name]
     if errors:
         raise ValueError("; ".join(errors))
-    return {
-        name: getattr(instance, name) if value is not None else None
-        for name, (value, _) in raw.items()
-    }
+    return values
 
 
 def _nullable(schema: type[BaseModel], name: str) -> bool:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from extractly import extract
 from tests.conftest import ScriptedModel, reply
@@ -164,4 +164,36 @@ async def test_a_field_the_document_lacks_is_null_where_allowed_and_its_default_
     result = await extract("Receipt R-17", Receipt, ScriptedModel(unstated))
 
     assert result.record == Receipt(number="R-17", note=None, memo=None, paid=False)
+    assert result.ungrounded == {}
+
+
+class Totals(BaseModel):
+    subtotal: float
+    total: float
+
+    @model_validator(mode="after")
+    def _total_covers_subtotal(self) -> Totals:
+        if self.total < self.subtotal:
+            raise ValueError("total is below the subtotal")
+        return self
+
+
+TOTALS = "Subtotal 10.00\nTotal 12.00"
+
+
+async def test_a_model_validator_judges_the_whole_record_not_each_field() -> None:
+    model = ScriptedModel(reply(subtotal=(10, "Subtotal 10.00"), total=(12, "Total 12.00")))
+
+    result = await extract(TOTALS, Totals, model)
+
+    assert result.record == Totals(subtotal=10, total=12)
+    assert result.attempts == 1
+
+
+async def test_a_record_the_model_validator_rejects_is_not_returned() -> None:
+    model = ScriptedModel(reply(subtotal=(12, "Total 12.00"), total=(10, "Subtotal 10.00")))
+
+    result = await extract(TOTALS, Totals, model)
+
+    assert result.record is None
     assert result.ungrounded == {}
