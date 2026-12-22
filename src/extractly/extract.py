@@ -25,6 +25,9 @@ SYSTEM = (
 )
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+# A document tag inside the text could end the <document> block early and pose as instructions
+# that come after it, so it is escaped in the prompt. The quote check reads the original text.
+_DOCUMENT_TAG = re.compile(r"<(?=\s*/?\s*document\b)", re.IGNORECASE)
 NOT_STATED = "required, but the document does not state it"
 
 
@@ -130,7 +133,7 @@ async def extract[T: BaseModel](
 def _prompt(text: str, schema: type[BaseModel]) -> str:
     return (
         f"Fields to extract, as JSON Schema:\n{json.dumps(schema.model_json_schema(), indent=2)}"
-        f"\n\n<document>\n{text}\n</document>"
+        f"\n\n<document>\n{_DOCUMENT_TAG.sub('&lt;', text)}\n</document>"
     )
 
 
