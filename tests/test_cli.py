@@ -156,3 +156,34 @@ def test_eval_reports_a_bad_file_without_a_traceback(
 
     with pytest.raises(SystemExit, match=message):
         cli.main(["eval", str(predictions), str(gold_path)])
+
+
+@pytest.mark.parametrize(
+    ("prediction", "message"),
+    [
+        ('{"id": "a", "fields": {"total": 5}}\n', "field 'total' must be an object"),
+        ('{"id": "a", "fields": [1]}\n', "a has a 'fields' that is not an object"),
+    ],
+)
+def test_eval_reports_a_malformed_prediction_without_a_traceback(
+    prediction: str, message: str, tmp_path: Path
+) -> None:
+    predictions = tmp_path / "predictions.jsonl"
+    predictions.write_text(prediction, encoding="utf-8")
+    gold = tmp_path / "gold.jsonl"
+    gold.write_text('{"id": "a", "fields": {"total": 5}}\n', encoding="utf-8")
+
+    with pytest.raises(SystemExit, match=message):
+        cli.main(["eval", str(predictions), str(gold)])
+
+
+def test_eval_accepts_predictions_without_a_problem_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    predictions = tmp_path / "predictions.jsonl"
+    predictions.write_text('{"id": "a", "fields": {"total": {"value": 5}}}\n', encoding="utf-8")
+    gold = tmp_path / "gold.jsonl"
+    gold.write_text('{"id": "a", "fields": {"total": 5}}\n', encoding="utf-8")
+
+    assert cli.main(["eval", str(predictions), str(gold), "--min-f1", "1"]) == 0
+    assert "overall" in capsys.readouterr().out

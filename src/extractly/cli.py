@@ -132,13 +132,7 @@ def load_schema(spec: str) -> type[BaseModel]:
 
 
 def _eval(predictions_path: Path, gold_path: Path, min_f1: float | None) -> int:
-    predictions = {
-        row["id"]: {
-            name: None if field["problem"] else field["value"]
-            for name, field in (row.get("fields") or {}).items()
-        }
-        for row in _jsonl(predictions_path)
-    }
+    predictions = {row["id"]: _predicted(predictions_path, row) for row in _jsonl(predictions_path)}
     gold = {}
     for row in _jsonl(gold_path):
         if not isinstance(row.get("fields"), dict):
@@ -155,6 +149,25 @@ def _eval(predictions_path: Path, gold_path: Path, min_f1: float | None) -> int:
         print(f"extractly: F1 {overall.f1:.2f} is below {min_f1:.2f}", file=sys.stderr)
         return 1
     return 0
+
+
+def _predicted(path: Path, row: dict[str, Any]) -> dict[str, Any]:
+    """A prediction row's accepted values: a field with a problem counts as not predicted.
+
+    Rows come from `extractly run`, but a hand-written or trimmed file may leave out "problem" or
+    hold something other than an object, which used to end the eval with a traceback.
+    """
+    fields = row.get("fields") or {}
+    if not isinstance(fields, dict):
+        raise SystemExit(f"extractly: {path}: {row['id']} has a 'fields' that is not an object")
+    values: dict[str, Any] = {}
+    for name, field in fields.items():
+        if not isinstance(field, dict):
+            raise SystemExit(
+                f"extractly: {path}: {row['id']}: field {name!r} must be an object with a 'value'"
+            )
+        values[name] = None if field.get("problem") else field.get("value")
+    return values
 
 
 def _counts(s: FieldScore) -> str:
