@@ -139,7 +139,11 @@ def _eval(predictions_path: Path, gold_path: Path, min_f1: float | None) -> int:
         }
         for row in _jsonl(predictions_path)
     }
-    gold = {row["id"]: row["fields"] for row in _jsonl(gold_path)}
+    gold = {}
+    for row in _jsonl(gold_path):
+        if not isinstance(row.get("fields"), dict):
+            raise SystemExit(f"extractly: {gold_path}: {row['id']} has no 'fields' object")
+        gold[row["id"]] = row["fields"]
     scores = score(predictions, gold)
     overall = total(scores.values())
     rows = [*scores.items(), ("overall", overall)]
@@ -158,7 +162,22 @@ def _counts(s: FieldScore) -> str:
 
 
 def _jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SystemExit(f"extractly: cannot read {path}: {exc}") from None
+    rows = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            raise SystemExit(f"extractly: {path}:{number}: not valid JSON") from None
+        if not isinstance(row, dict) or "id" not in row:
+            raise SystemExit(f"extractly: {path}:{number}: expected an object with an 'id'")
+        rows.append(row)
+    return rows
 
 
 if __name__ == "__main__":

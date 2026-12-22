@@ -134,3 +134,25 @@ def test_concurrency_and_attempts_must_be_positive(
         cli.main(["run", "examples/invoice.py:Invoice", "a.txt", option, value])
     assert exit_info.value.code == 2
     assert "must be a whole number of at least 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("gold", "message"),
+    [
+        (None, "cannot read"),
+        ('{"id": "a", "fields": {}}\nnot json\n', r"gold.jsonl:2: not valid JSON"),
+        ('["a"]\n', r"gold.jsonl:1: expected an object with an 'id'"),
+        ('{"id": "a"}\n', "a has no 'fields' object"),
+    ],
+)
+def test_eval_reports_a_bad_file_without_a_traceback(
+    gold: str | None, message: str, tmp_path: Path
+) -> None:
+    predictions = tmp_path / "predictions.jsonl"
+    predictions.write_text('{"id": "a", "fields": {}}\n', encoding="utf-8")
+    gold_path = tmp_path / "gold.jsonl"
+    if gold is not None:
+        gold_path.write_text(gold, encoding="utf-8")
+
+    with pytest.raises(SystemExit, match=message):
+        cli.main(["eval", str(predictions), str(gold_path)])
