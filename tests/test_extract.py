@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from extractly import extract
 from tests.conftest import ScriptedModel, reply
@@ -211,3 +211,40 @@ async def test_a_document_tag_in_the_text_cannot_close_the_document_block() -> N
     )
     assert "&lt;/Document >" in prompt
     assert result.record is not None
+
+
+class FrozenInvoice(BaseModel):
+    invoice_number: str = Field(frozen=True, min_length=5)
+    total: float
+
+    @field_validator("invoice_number")
+    @classmethod
+    def _upper(cls, value: str) -> str:
+        return value.upper()
+
+
+async def test_frozen_fields_are_validated_like_any_other() -> None:
+    model = ScriptedModel(
+        reply(
+            invoice_number=("nw-2026-0418", "Invoice No: NW-2026-0418"),
+            total=(547.2, "Total £547.20"),
+        )
+    )
+
+    result = await extract(DOC, FrozenInvoice, model)
+
+    assert result.record == FrozenInvoice(invoice_number="NW-2026-0418", total=547.2)
+    assert result.attempts == 1
+
+
+async def test_a_frozen_field_still_gets_its_constraints_checked() -> None:
+    model = ScriptedModel(
+        reply(invoice_number=("NW", "Invoice No: NW"), total=(547.2, "Total £547.20")),
+        GOOD,
+    )
+
+    result = await extract(DOC, FrozenInvoice, model)
+
+    assert "invoice_number: String should have at least 5 characters" in str(model.requests[1])
+    assert result.record is not None
+    assert result.record.invoice_number == "NW-2026-0418"

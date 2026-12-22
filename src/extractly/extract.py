@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import types
@@ -9,7 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Literal, Union, get_args, get_origin
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, create_model
+from pydantic.fields import FieldInfo
 
 from extractly.client import Model
 from extractly.grounding import check, normalize
@@ -165,7 +167,8 @@ def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -
     mostly empty, where they can fail or raise. A value the field accepted is kept: the model
     validators judge the whole record when it is built.
     """
-    instance = schema.model_construct()
+    target = _assignable(schema)
+    instance = target.model_construct()
     values: dict[str, Any] = dict.fromkeys(raw)
     errors: list[str] = []
     for name, (value, _) in raw.items():
@@ -173,7 +176,7 @@ def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -
             continue
         instance.__dict__[name] = _UNSET
         try:
-            schema.__pydantic_validator__.validate_assignment(instance, name, value)
+            target.__pydantic_validator__.validate_assignment(instance, name, value)
         except Exception as exc:
             if instance.__dict__[name] is _UNSET:
                 del instance.__dict__[name]
@@ -185,6 +188,25 @@ def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -
     if errors:
         raise ValueError("; ".join(errors))
     return values
+
+
+@functools.cache
+def _assignable(schema: type[BaseModel]) -> type[BaseModel]:
+    """The schema itself, or a subclass of it whose frozen fields can be assigned.
+
+    Assignment refuses a `Field(frozen=True)` before validating it, so every value of such a field
+    came back as "Field is frozen", was sent to the model as an error on every attempt, and the
+    record was lost. The subclass keeps each field's type, constraints and validators; the record
+    itself is still built with the schema.
+    """
+    frozen = {name: info for name, info in schema.model_fields.items() if info.frozen}
+    if not frozen:
+        return schema
+    thawed: dict[str, Any] = {
+        name: (info.annotation, FieldInfo.merge_field_infos(info, frozen=False))
+        for name, info in frozen.items()
+    }
+    return create_model(schema.__name__, __base__=schema, **thawed)
 
 
 def _nullable(schema: type[BaseModel], name: str) -> bool:
