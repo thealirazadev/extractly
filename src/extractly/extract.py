@@ -107,7 +107,7 @@ async def extract[T: BaseModel](
         # only push it to invent one. Without that field there is no record.
         problems = {n: f.problem for n, f in fields.items() if f.problem not in (None, NOT_STATED)}
         if problems and attempt < max_attempts:
-            listed = "; ".join(f"{name}: {problem}" for name, problem in problems.items())
+            listed = "; ".join(f"{_key(schema, n)}: {problem}" for n, problem in problems.items())
             messages.append(
                 {
                     "role": "user",
@@ -121,7 +121,7 @@ async def extract[T: BaseModel](
             # A field the document does not state is null where the schema allows it, and its
             # default otherwise, so an unstated `paid: bool = False` does not cost the record.
             grounded = {
-                n: f.value
+                _key(schema, n): f.value
                 for n, f in fields.items()
                 if not f.problem and (f.value is not None or _nullable(schema, n))
             }
@@ -147,13 +147,25 @@ def _parse(content: str, schema: type[BaseModel]) -> dict[str, tuple[Any, str | 
         raise ValueError('the reply must be a JSON object with a "fields" object')
     parsed: dict[str, tuple[Any, str | None]] = {}
     for name in schema.model_fields:
-        entry = fields.get(name)
+        key = _key(schema, name)
+        entry = fields.get(key) if key in fields else fields.get(name)
         if isinstance(entry, dict):
             quote = entry.get("quote")
             parsed[name] = (entry.get("value"), quote if isinstance(quote, str) else None)
         else:
             parsed[name] = (entry, None)
     return parsed
+
+
+def _key(schema: type[BaseModel], name: str) -> str:
+    """The field's name in the JSON Schema the model is shown, which is its alias when it has one.
+
+    Reading the reply by Python name instead lost every aliased field as "not stated", and the
+    record, validated by alias, could not be built.
+    """
+    info = schema.model_fields[name]
+    alias = info.validation_alias if isinstance(info.validation_alias, str) else info.alias
+    return alias or name
 
 
 _UNSET = object()
@@ -182,7 +194,7 @@ def _validate(schema: type[BaseModel], raw: dict[str, tuple[Any, str | None]]) -
                 del instance.__dict__[name]
                 if not isinstance(exc, ValidationError):
                     raise
-                errors += [f"{name}: {e['msg']}" for e in exc.errors()]
+                errors += [f"{_key(schema, name)}: {e['msg']}" for e in exc.errors()]
                 continue
         values[name] = instance.__dict__[name]
     if errors:

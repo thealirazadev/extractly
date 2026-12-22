@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import Any, Literal
 
@@ -248,3 +249,31 @@ async def test_a_frozen_field_still_gets_its_constraints_checked() -> None:
     assert "invoice_number: String should have at least 5 characters" in str(model.requests[1])
     assert result.record is not None
     assert result.record.invoice_number == "NW-2026-0418"
+
+
+class AliasedInvoice(BaseModel):
+    invoice_number: str = Field(alias="invoiceNo")
+    total: float = Field(validation_alias="grandTotal")
+    po_number: str | None = None
+
+
+async def test_fields_are_read_under_the_alias_the_schema_shows() -> None:
+    model = ScriptedModel(
+        json.dumps(
+            {
+                "fields": {
+                    "invoiceNo": {"value": "NW-2026-0418", "quote": "Invoice No: NW-2026-0418"},
+                    "grandTotal": {"value": 547.2, "quote": "Total £547.20"},
+                    "po_number": {"value": "PO-77812", "quote": "PO: PO-77812"},
+                }
+            }
+        )
+    )
+
+    result = await extract(DOC, AliasedInvoice, model)
+
+    assert '"invoiceNo"' in model.requests[0][1]["content"]
+    assert result.ungrounded == {}
+    assert result.record is not None
+    assert (result.record.invoice_number, result.record.total) == ("NW-2026-0418", 547.2)
+    assert result.record.po_number == "PO-77812"
